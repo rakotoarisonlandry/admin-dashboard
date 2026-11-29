@@ -52,6 +52,7 @@ function AdminDashboard({ user, logout }) {
   const [busy, setBusy] = useState('');
   const [creating, setCreating] = useState(false);
   const [placing, setPlacing] = useState(false);
+  const [catalog, setCatalog] = useState(null);
   const shop = shops.find(item => item.id === selected);
   const base = `/appointments/admin/shops/${e(selected)}`;
   useDocumentTitle(`${shop ? `${shop.name} · ` : ''}Administration · Robia IoT`);
@@ -60,6 +61,9 @@ function AdminDashboard({ user, logout }) {
     const items = await request('/locations');
     setShops(items);
     setSelected(current => items.some(item => item.id === current) ? current : items[0]?.id || '');
+  }, []);
+  useEffect(() => {
+    request('/appointments/services').then(setCatalog).catch(() => setCatalog([]));
   }, []);
   useEffect(() => {
     loadShops()
@@ -118,15 +122,16 @@ function AdminDashboard({ user, logout }) {
   const fillRate = fill.capacity ? Math.round((fill.reserved / fill.capacity) * 100) : 0;
   const checklist = shop ? [
     { done: shop.latitude != null && shop.longitude != null, label: 'Position sur la carte', hint: 'Sans elle, la boutique n’apparaît pas sur la carte de l’application ni dans l’itinéraire.', action: () => setPlacing(true) },
+    { done: !!shop.appointmentServices?.length, label: 'Services proposés', hint: 'Les clients ne peuvent réserver que ces services dans cette boutique.', action: () => setTab('services') },
     { done: upcoming.some(slot => slot.available > 0), label: 'Créneaux disponibles', hint: 'Les clients ne voient que les créneaux publiés.', action: () => setTab('slots') },
     { done: (agents || []).length > 0, label: 'Au moins un agent', hint: 'Vous pouvez aussi accueillir vous-même depuis l’espace boutique.', action: () => setTab('team') },
     { done: published, label: 'Réservations publiées', hint: 'Rend la boutique visible dans l’application.' },
   ] : [];
-  const ready = checklist.slice(0, 2).every(item => item.done);
+  const ready = checklist.slice(0, 3).every(item => item.done);
 
   const togglePublish = async () => {
     if (published && !await confirm({ title: 'Suspendre les réservations ?', text: 'La boutique disparaît de l’application mobile. Les rendez-vous déjà pris sont conservés et restent gérables.', confirm: 'Suspendre', danger: true })) return;
-    if (!published && !ready && !await confirm({ eyebrow: 'Avant de publier', title: 'La boutique n’est pas tout à fait prête', text: checklist.slice(0, 2).filter(item => !item.done).map(item => `• ${item.label} : ${item.hint}`).join(' '), confirm: 'Publier quand même' })) return;
+    if (!published && !ready && !await confirm({ eyebrow: 'Avant de publier', title: 'La boutique n’est pas tout à fait prête', text: checklist.slice(0, 3).filter(item => !item.done).map(item => `• ${item.label} : ${item.hint}`).join(' '), confirm: 'Publier quand même' })) return;
     void run('publish', async () => { await post(`${base}/${published ? 'disable' : 'enable'}`); await loadShops(); }, published ? 'Réservations suspendues.' : 'Boutique publiée dans l’application.');
   };
 
@@ -190,7 +195,7 @@ function AdminDashboard({ user, logout }) {
             {shop.status !== 'active' && <div className="notice info">Cette fiche est inactive dans Robia : elle ne peut pas être publiée.</div>}
 
             <div className="section-head">
-              <div className="tabs" role="tablist">{[['overview', 'Aperçu'], ['slots', 'Créneaux'], ['team', 'Équipe']].map(([key, label]) =>
+              <div className="tabs" role="tablist">{[['overview', 'Aperçu'], ['services', 'Services'], ['slots', 'Créneaux'], ['team', 'Équipe']].map(([key, label]) =>
                 <button key={key} role="tab" aria-selected={tab === key} className={`tab ${tab === key ? 'active' : ''}`} onClick={() => setTab(key)}>{label}</button>)}</div>
             </div>
 
@@ -221,6 +226,7 @@ function AdminDashboard({ user, logout }) {
                 </div>
               </div>}
 
+              {tab === 'services' && <ServicesTab key={shop.id} shop={shop} catalog={catalog} busy={busy} run={run} saved={loadShops}/>}
               {tab === 'slots' && <SlotsTab base={base} slots={slots} busy={busy} run={run} confirm={confirm} reload={() => loadDetails(selected)}/>}
               {tab === 'team' && <TeamTab base={base} agents={agents} busy={busy} run={run} confirm={confirm} reload={() => loadDetails(selected)} shopName={shop.name} owner={user}/>}
           </>}
@@ -229,6 +235,33 @@ function AdminDashboard({ user, logout }) {
     {creating && <CreateShop onClose={() => setCreating(false)} onCreated={async (item, positionSaved) => { setCreating(false); await loadShops(); setSelected(item.id); setTab(positionSaved ? 'slots' : 'overview'); toast(positionSaved ? 'Boutique créée. Ouvrez maintenant des créneaux.' : 'Boutique créée, mais la position n’a pas pu être enregistrée. Placez-la depuis l’aperçu.', positionSaved ? 'success' : 'error'); }}/>}
     {confirmDialog}
   </Shell>;
+}
+
+function ServicesTab({ shop, catalog, busy, run, saved }) {
+  const current = shop.appointmentServices || [];
+  const [chosen, setChosen] = useState(current);
+  const changed = chosen.length !== current.length || chosen.some(id => !current.includes(id));
+  const toggle = id => setChosen(list => list.includes(id) ? list.filter(item => item !== id) : [...list, id]);
+  const publish = () => void run('services', async () => {
+    await request(`/appointments/admin/shops/${e(shop.id)}/services`, { method: 'PATCH', body: JSON.stringify({ serviceIds: chosen }) });
+    await saved();
+  }, 'Services publiés : ils sont visibles dans l’application.');
+  return <section className="panel">
+    <div className="section-head">
+      <div><h2>Services proposés</h2><p>Cochez ce que cette boutique traite au guichet. Les clients de l’application ne peuvent réserver que ces services ici.</p></div>
+      <button className="btn primary" disabled={!!busy || !changed || !chosen.length} onClick={publish}>{busy === 'services' ? 'Publication…' : 'Publier les services'}</button>
+    </div>
+    {catalog === null ? <div className="skeleton" style={{ height: 220 }}/>
+      : !catalog.length ? <div className="notice">La liste des services n’a pas pu être chargée. Actualisez la page dans un instant.</div>
+        : <div className="service-grid">{catalog.map(item => {
+          const on = chosen.includes(item.id);
+          return <button key={item.id} type="button" className={`service-option ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => toggle(item.id)}>
+            <span className="service-check">{on && <Icon name="check" size={15}/>}</span>
+            <span><strong>{item.name}</strong><small>{item.description}</small></span>
+          </button>;
+        })}</div>}
+    <p className="hint">{!chosen.length ? 'Choisissez au moins un service.' : changed ? `${chosen.length} service(s) sélectionné(s), pas encore publiés.` : `${chosen.length} service(s) publiés dans l’application.`}</p>
+  </section>;
 }
 
 function SlotsTab({ base, slots, busy, run, confirm, reload }) {

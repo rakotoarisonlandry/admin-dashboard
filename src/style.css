@@ -406,3 +406,13 @@ button.row-item:hover { background: var(--orange-soft); border-color: var(--oran
   .day-nav .date-input { width: 100% !important; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } .demo-ticket { transform: rotate(-4deg); } }
+
+/* Services offered by a shop: one tile per service, ticked or not. */
+.service-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.service-option { display: flex; align-items: flex-start; gap: 12px; text-align: left; min-height: 72px; padding: 14px; border-radius: var(--r-md); border: 1px solid var(--border); background: var(--surface); transition: border-color .15s, background .15s; }
+.service-option:hover { border-color: var(--orange-border); }
+.service-option.on { border-color: var(--orange); background: var(--orange-soft); }
+.service-option strong { display: block; font-size: .92rem; }
+.service-option small { display: block; font-size: .8rem; margin-top: 2px; line-height: 1.4; }
+.service-check { width: 22px; height: 22px; flex: none; margin-top: 1px; border-radius: 7px; border: 2px solid #d9dbe0; display: grid; place-items: center; color: #fff; }
+.service-option.on .service-check { background: var(--orange); border-color: var(--orange); }
