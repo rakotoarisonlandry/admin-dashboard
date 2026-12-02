@@ -348,6 +348,28 @@ export function Empty({ icon = 'spark', title, text, children }) {
   return <div className="empty"><div className="icon-tile"><Icon name={icon} size={28}/></div><h3>{title}</h3>{text && <p>{text}</p>}{children}</div>;
 }
 
+/* ───────────── Opening hours, as the server applies them ───────────── */
+const DEFAULT_SCHEDULE = { openWeekdays: [1, 2, 3, 4, 5, 6], opensAt: '08:00', closesAt: '16:00' };
+const DAY_NAMES = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+let scheduleRequest = null;
+export function useSchedule() {
+  const [schedule, setSchedule] = useState(DEFAULT_SCHEDULE);
+  useEffect(() => {
+    let active = true;
+    scheduleRequest = scheduleRequest || request('/appointments/schedule').catch(() => { scheduleRequest = null; return DEFAULT_SCHEDULE; });
+    scheduleRequest.then(value => { if (active && value?.openWeekdays?.length) setSchedule(value); });
+    return () => { active = false; };
+  }, []);
+  return schedule;
+}
+/** "Lundi au samedi, de 08:00 à 16:00", or the list of days when they are not consecutive. */
+export function scheduleText({ openWeekdays, opensAt, closesAt }) {
+  const days = [...openWeekdays].sort((a, b) => a - b);
+  const consecutive = days.every((day, index) => !index || day === days[index - 1] + 1);
+  const label = days.length > 2 && consecutive ? `${DAY_NAMES[days[0]]} au ${DAY_NAMES[days[days.length - 1]]}` : days.map(day => DAY_NAMES[day]).join(', ');
+  return `${label.charAt(0).toUpperCase()}${label.slice(1)}, de ${opensAt} à ${closesAt}`;
+}
+
 /* ───────────── Time (Madagascar, UTC+3) ───────────── */
 export const TZ = 'Indian/Antananarivo';
 export const formatDate = value => value ? new Intl.DateTimeFormat('fr-FR', { timeZone: TZ, dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '—';

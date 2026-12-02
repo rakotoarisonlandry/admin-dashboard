@@ -2,32 +2,29 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   AlertsControl, Empty, Icon, LiveBadge, Login, Metric, Modal, Shell, ToastProvider, addDays, dayKey, e, formatDate, formatDay, formatTime,
-  initials, post, request, useAlerts, useConfirm, useDocumentTitle, useLiveStream, useSession, useToast,
+  initials, post, request, scheduleText, useSchedule, useAlerts, useConfirm, useDocumentTitle, useLiveStream, useSession, useToast,
 } from './common';
 import { MapPicker, PositionDialog, addressAt, inMadagascar, searchAddress } from './position-picker';
 import './style.css';
 
-/* Same rule as the backend: Monday–Saturday, 08:00–16:00, Madagascar (UTC+3). */
-const OPEN_DAYS = [1, 2, 3, 4, 5, 6];
-const OPENS = 8 * 60;
-const CLOSES = 16 * 60;
-const WEEKDAYS = [[1, 'Lun'], [2, 'Mar'], [3, 'Mer'], [4, 'Jeu'], [5, 'Ven'], [6, 'Sam']];
+const WEEKDAYS = [[1, 'Lun'], [2, 'Mar'], [3, 'Mer'], [4, 'Jeu'], [5, 'Ven'], [6, 'Sam'], [0, 'Dim']];
 const SHOP_SPACE_URL = import.meta.env.VITE_SHOP_DASHBOARD_URL || '';
 const toMinutes = value => { const [h, m] = value.split(':').map(Number); return h * 60 + m; };
 const isPublished = shop => !!shop?.bookingEnabled && shop?.status === 'active';
 /** Monday (YYYY-MM-DD) of the Madagascar week containing `key`. */
 const weekStart = key => { const weekday = new Date(`${key}T12:00:00Z`).getUTCDay(); return dayKey(addDays(key, weekday === 0 ? -6 : 1 - weekday)); };
 
-function previewPlan(plan, now) {
+/** Slots the plan would create, with the opening hours applied by the server (Madagascar, UTC+3). */
+function previewPlan(plan, now, schedule) {
   const first = Date.parse(`${plan.from}T00:00:00Z`); const last = Date.parse(`${plan.to}T00:00:00Z`);
   if (!Number.isFinite(first) || !Number.isFinite(last) || last < first) return { count: 0, error: 'La date de fin doit suivre la date de début.' };
   if ((last - first) / 86400000 + 1 > 62) return { count: 0, error: 'La période est limitée à 62 jours.' };
   if (toMinutes(plan.endTime) <= toMinutes(plan.startTime)) return { count: 0, error: 'L’heure de fin doit suivre l’heure de début.' };
-  const start = Math.max(OPENS, toMinutes(plan.startTime)); const end = Math.min(CLOSES, toMinutes(plan.endTime));
+  const start = Math.max(toMinutes(schedule.opensAt), toMinutes(plan.startTime)); const end = Math.min(toMinutes(schedule.closesAt), toMinutes(plan.endTime));
   let count = 0; let days = 0;
   for (let day = first; day <= last; day += 86400000) {
     const weekday = new Date(day).getUTCDay();
-    if (!plan.weekdays.includes(weekday) || !OPEN_DAYS.includes(weekday)) continue;
+    if (!plan.weekdays.includes(weekday) || !schedule.openWeekdays.includes(weekday)) continue;
     let dayCount = 0;
     for (let minute = start; minute + plan.intervalMinutes <= end; minute += plan.intervalMinutes) {
       if (day + minute * 60000 - 3 * 3600000 > now) dayCount++;
@@ -39,6 +36,7 @@ function previewPlan(plan, now) {
 
 function AdminDashboard({ user, logout }) {
   const toast = useToast();
+  const schedule = useSchedule();
   const [confirm, confirmDialog] = useConfirm();
   const [shops, setShops] = useState([]);
   const [selected, setSelected] = useState('');
@@ -222,7 +220,7 @@ function AdminDashboard({ user, logout }) {
                         <span className={`tag ${item.checkedInAt ? 'arrived' : item.status}`}>{item.checkedInAt ? 'Arrivé' : { pending: 'En attente', confirmed: 'Confirmé', rejected: 'Refusé', cancelled: 'Annulé' }[item.status]}</span>
                       </div>)}</div>}
                   </div>
-                  <div className="panel"><h3>Lundi au samedi, de 08:00 à 16:00</h3><p className="hint">Appliqués par le serveur : aucun créneau ne peut être créé en dehors.</p></div>
+                  <div className="panel"><h3>{scheduleText(schedule)}</h3><p className="hint">Appliqués par le serveur : aucun créneau ne peut être créé en dehors.</p></div>
                 </div>
               </div>}
 
@@ -265,12 +263,13 @@ function ServicesTab({ shop, catalog, busy, run, saved }) {
 }
 
 function SlotsTab({ base, slots, busy, run, confirm, reload }) {
+  const schedule = useSchedule();
   const today = dayKey(Date.now());
   const [plan, setPlan] = useState({ from: today, to: dayKey(addDays(today, 13)), weekdays: [1, 2, 3, 4, 5, 6], startTime: '08:00', endTime: '16:00', intervalMinutes: 30, capacity: 3 });
   const [weekOf, setWeekOf] = useState(weekStart(today));
   const [planning, setPlanning] = useState(false);
   const set = (key, value) => setPlan(current => ({ ...current, [key]: value }));
-  const preview = useMemo(() => previewPlan(plan, Date.now()), [plan]);
+  const preview = useMemo(() => previewPlan(plan, Date.now(), schedule), [plan, schedule]);
   const weekEnd = dayKey(addDays(weekOf, 7));
   const groups = useMemo(() => {
     const map = new Map();
@@ -342,17 +341,17 @@ function SlotsTab({ base, slots, busy, run, confirm, reload }) {
       })}</div>}
     {planning && <Modal as="form" wide onClose={() => setPlanning(false)} label="Ouvrir des créneaux" onSubmit={generate}>
       <h2>Ouvrir des créneaux</h2>
-      <p>Seuls les créneaux du lundi au samedi, entre 08:00 et 16:00, sont créés. Ceux qui existent déjà sont conservés.</p>
+      <p>Seuls les créneaux aux heures d’ouverture ({scheduleText(schedule).toLowerCase()}) sont créés. Ceux qui existent déjà sont conservés.</p>
       <div className="form-grid">
         <label>Du<input type="date" required min={today} value={plan.from} onChange={event => set('from', event.target.value)}/></label>
         <label>Au<input type="date" required min={plan.from} value={plan.to} onChange={event => set('to', event.target.value)}/></label>
       </div>
       <div className="chips" style={{ marginTop: 10 }}>{[[6, '1 semaine'], [13, '2 semaines'], [27, '4 semaines']].map(([days, label]) => <button type="button" key={label} className="chip" onClick={() => setPlan(current => ({ ...current, to: dayKey(addDays(current.from, days)) }))}>{label}</button>)}</div>
       <label>Jours d’ouverture</label>
-      <div className="weekday-picker">{WEEKDAYS.map(([value, label]) => <button type="button" key={value} className={plan.weekdays.includes(value) ? 'on' : ''} aria-pressed={plan.weekdays.includes(value)} onClick={() => set('weekdays', plan.weekdays.includes(value) ? plan.weekdays.filter(day => day !== value) : [...plan.weekdays, value].sort())}>{label}</button>)}</div>
+      <div className="weekday-picker">{WEEKDAYS.filter(([value]) => schedule.openWeekdays.includes(value)).map(([value, label]) => <button type="button" key={value} className={plan.weekdays.includes(value) ? 'on' : ''} aria-pressed={plan.weekdays.includes(value)} onClick={() => set('weekdays', plan.weekdays.includes(value) ? plan.weekdays.filter(day => day !== value) : [...plan.weekdays, value].sort())}>{label}</button>)}</div>
       <div className="form-grid">
-        <label>De<input type="time" min="08:00" max="16:00" step="900" required value={plan.startTime} onChange={event => set('startTime', event.target.value)}/></label>
-        <label>À<input type="time" min="08:00" max="16:00" step="900" required value={plan.endTime} onChange={event => set('endTime', event.target.value)}/></label>
+        <label>De<input type="time" min={schedule.opensAt} max={schedule.closesAt} step="900" required value={plan.startTime} onChange={event => set('startTime', event.target.value)}/></label>
+        <label>À<input type="time" min={schedule.opensAt} max={schedule.closesAt} step="900" required value={plan.endTime} onChange={event => set('endTime', event.target.value)}/></label>
         <label>Durée d’un créneau<select value={plan.intervalMinutes} onChange={event => set('intervalMinutes', Number(event.target.value))}>{[15, 20, 30, 45, 60].map(value => <option key={value} value={value}>{value} min</option>)}</select></label>
         <label>Places par créneau<input type="number" min="1" max="1000" required value={plan.capacity} onChange={event => set('capacity', event.target.value)}/></label>
       </div>
