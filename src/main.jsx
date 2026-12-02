@@ -149,10 +149,10 @@ function AdminDashboard({ user, logout }) {
   const nav = <>
     <div className="side-label">Vos boutiques</div>
     <nav className="nav">
-      {shops.map(item => <button key={item.id} className={`nav-item ${item.id === selected ? 'active' : ''}`} onClick={() => setSelected(item.id)}>
-        <Icon name="shop" size={19}/><span className="nav-copy"><span>{item.name}</span><small><span className={`state-dot ${isPublished(item) ? 'on' : ''}`}/>{isPublished(item) ? 'Publiée' : 'Non publiée'}</small></span>
+      {shops.map(item => <button key={item.id} className={`nav-item ${item.id === selected ? 'active' : ''}`} title={item.name} onClick={() => setSelected(item.id)}>
+        <span className="nav-mark" aria-hidden="true">{initials(item.name)}</span><span className="nav-copy"><span>{item.name}</span><small><span className={`state-dot ${isPublished(item) ? 'on' : ''}`}/>{isPublished(item) ? 'Publiée' : 'Non publiée'}</small></span>
       </button>)}
-      <button className="nav-item add" onClick={() => setCreating(true)}><Icon name="plus" size={19}/>Nouvelle boutique</button>
+      <button className="nav-item add" title="Nouvelle boutique" onClick={() => setCreating(true)}><span className="nav-mark" aria-hidden="true"><Icon name="plus" size={18}/></span><span className="nav-copy"><span>Nouvelle boutique</span></span></button>
     </nav>
   </>;
   const mobileNav = <select aria-label="Boutique" value={selected} onChange={event => setSelected(event.target.value)}>{shops.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select>;

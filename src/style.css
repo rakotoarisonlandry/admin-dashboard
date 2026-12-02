@@ -416,3 +416,38 @@ button.row-item:hover { background: var(--orange-soft); border-color: var(--oran
 .service-option small { display: block; font-size: .8rem; margin-top: 2px; line-height: 1.4; }
 .service-check { width: 22px; height: 22px; flex: none; margin-top: 1px; border-radius: 7px; border: 2px solid #d9dbe0; display: grid; place-items: center; color: #fff; }
 .service-option.on .service-check { background: var(--orange); border-color: var(--orange); }
+
+/* ───────── Sidebar: open, or reduced to its marks ───────── */
+.sidebar { width: 264px; transition: width .34s cubic-bezier(.2, .8, .2, 1), padding .34s cubic-bezier(.2, .8, .2, 1); }
+.sidebar.is-collapsed { width: 84px; padding-inline: 14px; }
+.sidebar .brand { min-height: 40px; overflow: hidden; white-space: nowrap; }
+.sidebar .brand img { flex: none; }
+.sidebar .brand-sub { padding: 4px 10px 0 54px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The active bar sits in the sidebar padding: the list must not scroll sideways for it. */
+.nav { grid-template-columns: minmax(0, 1fr); overflow-x: hidden; margin-inline: -14px; padding-inline: 14px; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .15) transparent; }
+.nav-item { white-space: nowrap; }
+.nav-mark { width: 34px; height: 34px; flex: none; display: grid; place-items: center; border-radius: 11px; background: rgba(255, 255, 255, .08); color: rgba(255, 255, 255, .85); font-family: var(--display); font-size: .78rem; font-weight: 800; letter-spacing: -.01em; transition: background .2s, color .2s, transform .2s; }
+.nav-item:hover .nav-mark { background: rgba(255, 255, 255, .14); }
+.nav-item.active .nav-mark { background: var(--orange); color: #fff; }
+.nav-item.add .nav-mark { background: rgba(255, 102, 0, .16); color: #ffb380; }
+.nav-item.add .nav-mark svg { color: inherit; }
+
+/* Edge button: a small disc on the sidebar border, the chevron turns with the state. */
+.sidebar-toggle { position: absolute; top: 30px; right: -14px; z-index: 3; width: 28px; height: 28px; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 50%; background: var(--surface); color: var(--ink); box-shadow: 0 4px 12px rgba(32, 33, 36, .18); opacity: .9; transition: transform .2s, opacity .2s, background .2s; }
+.sidebar-toggle svg { transition: transform .34s cubic-bezier(.2, .8, .2, 1); }
+.sidebar:hover .sidebar-toggle, .sidebar-toggle:focus-visible { opacity: 1; }
+.sidebar-toggle:hover { background: var(--orange-light); color: var(--orange-dark); transform: scale(1.08); }
+.sidebar.is-collapsed .sidebar-toggle svg { transform: rotate(180deg); }
+
+/* Text appears once the sidebar has opened; it leaves at once when it closes. */
+.sidebar .brand strong, .sidebar .brand-sub, .sidebar .side-label, .sidebar .side-hint, .sidebar .nav-copy, .sidebar .side-user, .sidebar .nav-item .dot { animation: side-in .28s .12s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes side-in { from { opacity: 0; translate: -6px 0; } }
+.sidebar.is-collapsed .brand strong, .sidebar.is-collapsed .brand-sub, .sidebar.is-collapsed .side-hint, .sidebar.is-collapsed .nav-copy, .sidebar.is-collapsed .side-user { display: none; }
+.sidebar.is-collapsed .brand { justify-content: center; padding: 0; }
+.sidebar.is-collapsed .side-label { height: 1px; margin: 22px 8px 12px; overflow: hidden; color: transparent; background: rgba(255, 255, 255, .1); animation: none; }
+.sidebar.is-collapsed .nav-item { justify-content: center; padding-inline: 0; }
+.sidebar.is-collapsed .nav-item.active::before { left: -14px; }
+.sidebar.is-collapsed .nav-item .dot { position: absolute; top: 3px; right: 6px; min-width: 18px; height: 18px; padding: 0 5px; font-size: .64rem; box-shadow: 0 0 0 2px var(--ink); }
+.sidebar.is-collapsed .sidebar-bottom { flex-direction: column; padding-inline: 0; gap: 8px; }
+.sidebar.is-collapsed .nav-mark { transform: scale(1.04); }
+@media (prefers-reduced-motion: reduce) { .sidebar, .sidebar-toggle svg { transition: none; } .sidebar * { animation: none !important; } }
